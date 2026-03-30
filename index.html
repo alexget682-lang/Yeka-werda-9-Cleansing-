@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>የየካ ወረዳ 9 ፅዳት v19.0</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root { --bg: #1a062d; --card: #3b1068; --pink: #ff007f; --white: #ffffff; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg); color: var(--white); margin: 0; text-align: center; }
+        .header { padding: 20px; background: linear-gradient(var(--pink), var(--bg)); border-radius: 0 0 40px 40px; }
+        .container { width: 92%; max-width: 500px; margin: 15px auto; }
+        .btn { width: 100%; padding: 16px; margin-bottom: 12px; border: none; border-radius: 15px; font-weight: bold; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-pink { background: var(--pink); }
+        .btn-outline { background: transparent; border: 2px solid var(--pink); color: var(--pink); }
+        .section { display: none; background: var(--card); padding: 20px; border-radius: 25px; text-align: left; animation: fadeIn 0.4s; }
+        input, select { width: 100%; padding: 14px; margin: 10px 0; border-radius: 12px; border: none; }
+        .report-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+        .report-table th, .report-table td { padding: 8px; border: 1px solid rgba(255,255,255,0.1); }
+        .loading { display: none; color: yellow; font-size: 14px; margin: 10px 0; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>የየካ ወረዳ 9 ፅዳት</h2>
+        <small>Shared Admin Access | አበበ ረዳ</small>
+    </div>
+
+    <div class="container" id="main-menu">
+        <button class="btn btn-pink" onclick="openNav('report-form')">ሪፖርት መሙያ</button>
+        <button class="btn btn-outline" onclick="secureAccess()">የአስተዳደር ገፅ (Admin)</button>
+    </div>
+
+    <div id="report-form" class="section container">
+        <h3>ሪፖርት መላኪያ</h3>
+        <select id="staff-name"></select>
+        <input type="number" id="waste" placeholder="ቆሻሻ (ኪ.ግ)">
+        <p id="loc-info" style="color: cyan; font-size: 12px;">ሎኬሽን በመያዝ ላይ...</p>
+        <input type="hidden" id="coords">
+        <button class="btn btn-pink" id="send-btn" onclick="sendToSheet()">ሪፖርት ላክ</button>
+        <button class="btn btn-outline" onclick="goHome()">ተመለስ</button>
+    </div>
+
+    <div id="admin-panel" class="section container" style="max-width: 95%;">
+        <h3>የአስተዳደር ገፅ</h3>
+        <button class="btn btn-pink" onclick="exportExcel()">Excel አውርድ</button>
+        <div id="fetch-loading" class="loading">መረጃ ከጎግል ሺት ላይ እየመጣ ነው...</div>
+        <div style="overflow-x: auto;">
+            <table class="report-table">
+                <thead>
+                    <tr style="background: var(--pink);"><th>ቀን</th><th>ባለሙያ</th><th>ቀጠና</th><th>ቆሻሻ</th><th>ቦታ</th></tr>
+                </thead>
+                <tbody id="admin-table-body"></tbody>
+            </table>
+        </div>
+        <button class="btn btn-outline" style="margin-top:15px;" onclick="goHome()">ተመለስ</button>
+    </div>
+
+    <script>
+        const scriptURL = 'የአንተ_የዌብ_አፕ_ሊንክ_እዚህ_ይግባ'; // <-- እዚህ ጋር አዲሱን ሊንክ አስገባ
+
+        const staffData = [
+            {n:"አስናቀች ደገፋ", q:"ሀና", p:"0911068278"}, {n:"ጸጋዬ ተስፋዬ", q:"ሀና", p:"0913837349"},
+            {n:"ሰሚራ መሀመድ", q:"ኤልሞ", p:"0917934470"}, {n:"ታዬ ዘሪሁን", q:"ኤልሞ", p:"0985688685"},
+            {n:"መሳይ መንግስቱ", q:"ምስራቅ ጮራ", p:"0922360870"}, {n:"ሸዊት አባይ", q:"ምስራቅ ጮራ", p:"0914496496"}
+            // ...ሌሎቹንም እዚህ መቀጠል ትችላለህ
+        ];
+
+        window.onload = () => {
+            const sel = document.getElementById('staff-name');
+            sel.innerHTML = '<option>-- ስም ይምረጡ --</option>';
+            staffData.forEach(st => sel.innerHTML += `<option value="${st.n}">${st.n}</option>`);
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(p => {
+                    document.getElementById('coords').value = p.coords.latitude + "," + p.coords.longitude;
+                    document.getElementById('loc-info').innerText = "✅ ሎኬሽን ተገኝቷል";
+                });
+            }
+        };
+
+        function sendToSheet() {
+            const name = document.getElementById('staff-name').value;
+            const staff = staffData.find(s => s.n === name);
+            if(!staff) return alert("ስም ይምረጡ");
+
+            const payload = {
+                ቀን: new Date().toLocaleString('en-GB'),
+                ባለሙያ: staff.n,
+                ስልክ: staff.p,
+                ቀጠና: staff.q,
+                ዓይነት: "ሪፖርት",
+                ቆሻሻ_ኪግ: document.getElementById('waste').value || 0,
+                ሎኬሽን: document.getElementById('coords').value || "አልተገኘም"
+            };
+
+            document.getElementById('send-btn').disabled = true;
+            fetch(scriptURL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) })
+            .then(() => { alert("ተልኳል!"); location.reload(); });
+        }
+
+        function secureAccess() {
+            if(prompt("Password:") === "1234") {
+                openNav('admin-panel');
+                fetchReports();
+            }
+        }
+
+        let globalReports = [];
+        function fetchReports() {
+            document.getElementById('fetch-loading').style.display = 'block';
+            fetch(scriptURL)
+            .then(res => res.json())
+            .then(data => {
+                globalReports = data;
+                document.getElementById('fetch-loading').style.display = 'none';
+                document.getElementById('admin-table-body').innerHTML = data.map(r => `
+                    <tr>
+                        <td>${r.ቀን}</td><td>${r.ባለሙያ}</td><td>${r.ቀጠና}</td><td>${r.ቆሻሻ_ኪግ}</td>
+                        <td><a href="https://www.google.com/maps?q=${r.ሎኬሽን}" target="_blank" style="color:cyan">ካርታ</a></td>
+                    </tr>
+                `).join('');
+            });
+        }
+
+        function exportExcel() {
+            if(globalReports.length === 0) return alert("መረጃው ገና አልመጣም፣ ትንሽ ይጠብቁ");
+            const ws = XLSX.utils.json_to_sheet(globalReports);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "ሪፖርቶች");
+            XLSX.writeFile(wb, "የየካ_ሪፖርት.xlsx");
+        }
+
+        function openNav(id) { document.getElementById('main-menu').style.display='none'; document.getElementById(id).style.display='block'; }
+        function goHome() { location.reload(); }
+    </script>
+</body>
+</html>
